@@ -1,8 +1,18 @@
-# ReSharper MCP Server
+# ReSharper MCP Server Fork
 
 An MCP (Model Context Protocol) server that runs inside the ReSharper/Rider backend process, exposing code intelligence features to AI assistants via HTTP.
 
+This fork uses a separate JetBrains plugin id (`com.j-light.resharper-mcp_fork`) and package name so Rider does not treat it as the Marketplace plugin or auto-update it to the upstream package.
+
 Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
+
+## Fork additions
+
+- **Configuration panel** — Rider exposes **Settings → Tools → MCP Server** for this fork.
+- **Host and port settings** — configure the listener address, for example `127.0.0.1:23741` or `0.0.0.0:23333`. Defaults stay compatible with upstream: `127.0.0.1:23741`.
+- **Server enable/disable** — disable MCP tool access without losing the local control endpoint, so it can be enabled again from Rider settings.
+- **Per-tool switches** — each MCP tool can be enabled or disabled. Disabled tools are hidden from `tools/list`; direct calls return a disabled-tool error.
+- **Windows build script** — `build-plugin.ps1` builds the backend, Rider frontend, and fork ZIP with JDK 21.
 
 ## Tools
 
@@ -57,9 +67,20 @@ Results are concatenated with `=== [N/total] label ===` separators. Shared optio
 
 ## Installation
 
+### Fork ZIP
+
+Build or download the fork package and install it from Rider:
+
+1. Open **Settings → Plugins**.
+2. Click the gear menu.
+3. Choose **Install Plugin from Disk...**.
+4. Select `ReSharperMcp_fork.zip`.
+
+The fork plugin appears as **MCP Server for Code Intelligence Fork**.
+
 ### From JetBrains Marketplace
 
-Install the plugin from Rider: **Settings → Plugins → Marketplace** → search for "MCP Server for Code Intelligence".
+The upstream Marketplace plugin uses a different plugin id. This fork is intentionally packaged separately so Rider does not auto-update it to the upstream plugin.
 
 ### From source
 
@@ -69,6 +90,17 @@ Install the plugin from Rider: **Settings → Plugins → Marketplace** → sear
 ```
 
 The script builds the plugin and copies it to your local Rider plugin directory.
+
+## Rider configuration
+
+Open **Settings → Tools → MCP Server** to configure:
+
+- **Enable MCP server** — controls whether MCP clients can initialize, list tools, or call tools.
+- **Host** — listener address such as `127.0.0.1` or `0.0.0.0`.
+- **Port** — listener port, default `23741`.
+- **Exposed tools** — checkbox list for enabling or disabling individual tools.
+
+Settings are stored in `%APPDATA%\ReSharperMcp\settings.json`. Listener host and port changes are applied without restarting Rider when possible. If applying a new endpoint fails, the existing listener remains active.
 
 ## MCP client configuration
 
@@ -87,7 +119,7 @@ Add to your MCP client config (e.g. Claude Code `settings.json`):
 
 The server starts automatically when you open a solution in Rider.
 
-Set `RESHARPER_MCP_PORT` environment variable to override the default port.
+Use **Settings → Tools → MCP Server** to change the host or port. `RESHARPER_MCP_PORT` is still supported only as a fallback when no settings file exists.
 
 ## Building
 
@@ -95,14 +127,22 @@ Set `RESHARPER_MCP_PORT` environment variable to override the default port.
 # Build the .NET backend
 dotnet build src/ReSharperMcp/ReSharperMcp.csproj -c Release
 
-# Build a distributable plugin ZIP
+# Build a distributable fork plugin ZIP on Unix-like systems
 ./build-plugin.sh
 ```
+
+On Windows:
+
+```powershell
+.\build-plugin.ps1
+```
+
+The Windows script uses JDK 21 by default, prefers `C:\Program Files\Java\jdk-21.0.10`, and creates `ReSharperMcp_fork.zip`.
 
 ## Architecture
 
 - Runs as a ReSharper `SolutionComponent` (activated when a solution opens, stopped when it closes)
-- Hosts an HTTP server on `127.0.0.1:23741` implementing MCP over JSON-RPC 2.0
+- Hosts an HTTP server on the configured host and port, defaulting to `127.0.0.1:23741`, implementing MCP over JSON-RPC 2.0
 - Uses ReSharper's PSI (Program Structure Interface) APIs for code analysis
 - Two-part Rider plugin: minimal JVM JAR (plugin descriptor) + .NET backend DLL
 - Targets `net472` (required by the ReSharper host process)
