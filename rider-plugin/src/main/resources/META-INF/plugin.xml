@@ -175,6 +175,11 @@
     </ul>
   ]]></change-notes>
   <extensions defaultExtensionNs="com.intellij">
+    <applicationConfigurable
+        id="ReSharperMcp.Settings"
+        parentId="tools"
+        displayName="MCP Server"
+        instance="com.jlight.resharpermcp.McpSettingsConfigurable"/>
     <statusBarWidgetFactory
         id="ReSharperMcp.StatusBar"
         implementation="com.jlight.resharpermcp.McpStatusBarWidgetFactory"/>

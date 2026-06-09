@@ -20,19 +20,34 @@ namespace ReSharperMcp
         private readonly Dictionary<string, SolutionRegistration> _solutions = new Dictionary<string, SolutionRegistration>();
         private readonly Dictionary<string, PeerRegistration> _peers = new Dictionary<string, PeerRegistration>();
         private readonly string _sessionId;
+        private readonly Func<McpSettings, JObject> _applySettings;
         private Thread _listenerThread;
         private volatile bool _running;
+        private McpSettings _settings;
 
         public int Port { get; }
+        public string Host { get; }
         public bool IsPrimary { get; set; }
 
-        public McpHttpServer(int port, ILogger logger)
+        public McpHttpServer(string host, int port, McpSettings settings, ILogger logger,
+            Func<McpSettings, JObject> applySettings)
         {
+            Host = string.IsNullOrWhiteSpace(host) ? McpSettings.DefaultHost : host.Trim();
             Port = port;
+            _settings = (settings ?? new McpSettings()).Clone();
             _logger = logger;
+            _applySettings = applySettings;
             _sessionId = Guid.NewGuid().ToString("N");
             _listener = new HttpListener();
-            _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            _listener.Prefixes.Add(BuildPrefix(Host, Port));
+        }
+
+        public void UpdateSettings(McpSettings settings)
+        {
+            lock (_lock)
+            {
+                _settings = (settings ?? new McpSettings()).Clone();
+            }
         }
 
         public void RegisterSolution(string solutionName, string solutionPath,
@@ -84,7 +99,7 @@ namespace ReSharperMcp
                 Name = "ReSharperMcp-HttpListener"
             };
             _listenerThread.Start();
-            _logger.Info($"ReSharper MCP server listening on http://127.0.0.1:{Port}/");
+            _logger.Info($"ReSharper MCP server listening on {DisplayUrl}");
         }
 
         public void Stop()
@@ -119,7 +134,7 @@ namespace ReSharperMcp
                         oldThread.Join(TimeSpan.FromSeconds(5));
 
                     var newListener = new HttpListener();
-                    newListener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+                    newListener.Prefixes.Add(BuildPrefix(Host, Port));
                     newListener.Start();
                     _listener = newListener;
                     _running = true;
@@ -131,7 +146,7 @@ namespace ReSharperMcp
                     };
                     _listenerThread.Start();
 
-                    _logger.Info($"MCP HTTP listener restarted on port {Port}");
+                    _logger.Info($"MCP HTTP listener restarted on {DisplayUrl}");
                 }
                 catch (Exception ex)
                 {
@@ -203,11 +218,11 @@ namespace ReSharperMcp
                 Thread.Sleep(500);
 
                 var newListener = new HttpListener();
-                newListener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+                newListener.Prefixes.Add(BuildPrefix(Host, Port));
                 newListener.Start();
                 _listener = newListener;
 
-                _logger.Info($"HttpListener recovered on port {Port}");
+                _logger.Info($"HttpListener recovered on {DisplayUrl}");
                 return true;
             }
             catch (Exception ex)
@@ -370,6 +385,21 @@ namespace ReSharperMcp
 
         private JsonRpcResponse ProcessRequest(JsonRpcRequest request)
         {
+            if (!IsControlMethod(request.Method) && !IsServerEnabled())
+            {
+                if (request.Method == "tools/list")
+                {
+                    return new JsonRpcResponse
+                    {
+                        Id = request.Id,
+                        Result = new ToolsListResult()
+                    };
+                }
+
+                if (request.Method == "tools/call")
+                    return ToolError(request, "ReSharper MCP server is disabled in settings.");
+            }
+
             switch (request.Method)
             {
                 case "initialize":
@@ -406,6 +436,12 @@ namespace ReSharperMcp
                 case "internal/status":
                     return HandleInternalStatus(request);
 
+                case "internal/config":
+                    return HandleInternalConfig(request);
+
+                case "internal/apply_config":
+                    return HandleInternalApplyConfig(request);
+
                 case "internal/restart":
                     return HandleInternalRestart(request);
 
@@ -428,13 +464,14 @@ namespace ReSharperMcp
 
             lock (_lock)
             {
+                var disabledTools = _settings.DisabledToolSet();
                 // Collect unique tools across all local solutions (they register the same set)
                 var seen = new HashSet<string>();
                 foreach (var solution in _solutions.Values)
                 {
                     foreach (var tool in solution.Tools)
                     {
-                        if (seen.Add(tool.Name))
+                        if (!disabledTools.Contains(tool.Name) && seen.Add(tool.Name))
                             tools.Add(tool);
                     }
                 }
@@ -446,7 +483,7 @@ namespace ReSharperMcp
                     {
                         foreach (var tool in peer.Tools)
                         {
-                            if (seen.Add(tool.Name))
+                            if (!disabledTools.Contains(tool.Name) && seen.Add(tool.Name))
                                 tools.Add(tool);
                         }
                     }
@@ -500,6 +537,65 @@ namespace ReSharperMcp
             };
         }
 
+        private List<ToolDefinition> CollectAllTools(bool includeDisabled)
+        {
+            var tools = new List<ToolDefinition>();
+
+            lock (_lock)
+            {
+                var disabledTools = _settings.DisabledToolSet();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var solution in _solutions.Values)
+                {
+                    foreach (var tool in solution.Tools)
+                    {
+                        if ((includeDisabled || !disabledTools.Contains(tool.Name)) && seen.Add(tool.Name))
+                            tools.Add(tool);
+                    }
+                }
+
+                if (tools.Count == 0 && _peers.Count > 0)
+                {
+                    foreach (var peer in _peers.Values)
+                    {
+                        foreach (var tool in peer.Tools)
+                        {
+                            if ((includeDisabled || !disabledTools.Contains(tool.Name)) && seen.Add(tool.Name))
+                                tools.Add(tool);
+                        }
+                    }
+                }
+            }
+
+            tools.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            return tools;
+        }
+
+        private bool IsServerEnabled()
+        {
+            lock (_lock)
+            {
+                return _settings.ServerEnabled;
+            }
+        }
+
+        private bool IsToolDisabled(string toolName)
+        {
+            if (string.IsNullOrEmpty(toolName))
+                return false;
+
+            lock (_lock)
+            {
+                return _settings.DisabledToolSet().Contains(toolName);
+            }
+        }
+
+        private static bool IsControlMethod(string method)
+        {
+            return method != null && method.StartsWith("internal/", StringComparison.OrdinalIgnoreCase);
+        }
+
         private JsonRpcResponse HandleToolCall(JsonRpcRequest request)
         {
             var toolName = request.Params?["name"]?.ToString();
@@ -507,6 +603,9 @@ namespace ReSharperMcp
 
             if (toolName == "list_solutions")
                 return HandleListSolutions(request);
+
+            if (IsToolDisabled(toolName))
+                return ToolError(request, $"Tool '{toolName}' is disabled in ReSharper MCP settings.");
 
             // Extract and remove solutionName before passing to the tool handler
             var solutionName = arguments["solutionName"]?.ToString();
@@ -816,9 +915,11 @@ namespace ReSharperMcp
         private JsonRpcResponse HandleInternalStatus(JsonRpcRequest request)
         {
             var solutions = new JArray();
+            McpSettings settings;
 
             lock (_lock)
             {
+                settings = _settings.Clone();
                 foreach (var s in _solutions.Values)
                 {
                     solutions.Add(new JObject
@@ -843,10 +944,60 @@ namespace ReSharperMcp
                 Id = request.Id,
                 Result = new JObject
                 {
+                    ["host"] = Host,
                     ["port"] = Port,
+                    ["url"] = DisplayUrl,
                     ["role"] = IsPrimary ? "primary" : "peer",
+                    ["serverEnabled"] = settings.ServerEnabled,
+                    ["settingsPath"] = McpSettingsStore.SettingsPath,
+                    ["disabledTools"] = new JArray(settings.DisabledTools ?? new List<string>()),
                     ["solutions"] = solutions
                 }
+            };
+        }
+
+        private JsonRpcResponse HandleInternalConfig(JsonRpcRequest request)
+        {
+            McpSettings settings;
+            var tools = CollectAllTools(includeDisabled: true);
+
+            lock (_lock)
+            {
+                settings = _settings.Clone();
+            }
+
+            return new JsonRpcResponse
+            {
+                Id = request.Id,
+                Result = new JObject
+                {
+                    ["host"] = settings.Host,
+                    ["port"] = settings.Port,
+                    ["serverEnabled"] = settings.ServerEnabled,
+                    ["settingsPath"] = McpSettingsStore.SettingsPath,
+                    ["disabledTools"] = new JArray(settings.DisabledTools ?? new List<string>()),
+                    ["tools"] = JArray.FromObject(tools)
+                }
+            };
+        }
+
+        private JsonRpcResponse HandleInternalApplyConfig(JsonRpcRequest request)
+        {
+            McpSettings current;
+            lock (_lock)
+            {
+                current = _settings.Clone();
+            }
+
+            var next = McpSettingsStore.FromJObject(request.Params, current);
+            var result = _applySettings != null
+                ? _applySettings(next)
+                : new JObject { ["ok"] = false, ["error"] = "Settings apply callback is not available." };
+
+            return new JsonRpcResponse
+            {
+                Id = request.Id,
+                Result = result
             };
         }
 
@@ -872,6 +1023,20 @@ namespace ReSharperMcp
             var normalized = "/" + path.Replace("\\", "/") + "/";
             var search = "/" + segment.Replace("\\", "/") + "/";
             return normalized.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public string DisplayUrl => $"http://{Host}:{Port}/";
+
+        private static string BuildPrefix(string host, int port)
+        {
+            if (string.Equals(host, "0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(host, "*", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(host, "+", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"http://+:{port}/";
+            }
+
+            return $"http://{host}:{port}/";
         }
 
         /// <summary>

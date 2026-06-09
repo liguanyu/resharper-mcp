@@ -10,10 +10,6 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import org.jetbrains.annotations.Nls
 import java.awt.Component
 import java.awt.event.MouseEvent
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URI
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import com.intellij.util.Consumer
@@ -22,15 +18,16 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
     companion object {
         const val ID = "ReSharperMcp.StatusBar"
         private const val POLL_INTERVAL_SECONDS = 5L
-        private const val DEFAULT_PORT = 23741
     }
 
     private var statusBar: StatusBar? = null
-    private val port: Int = resolvePort()
     private var pollFuture: ScheduledFuture<*>? = null
 
     // Cached status — written from pooled thread, read from EDT
     @Volatile private var connected: Boolean = false
+    @Volatile private var host: String = McpSettingsStore.DEFAULT_HOST
+    @Volatile private var port: Int = McpSettingsStore.DEFAULT_PORT
+    @Volatile private var serverEnabled: Boolean = true
     @Volatile private var role: String = "unknown"
     @Volatile private var solutions: List<SolutionInfo> = emptyList()
 
@@ -48,7 +45,8 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
 
     @Nls
     override fun getText(): String {
-        return if (connected) "MCP: $port" else "MCP: offline"
+        if (!connected) return "MCP: offline"
+        return if (serverEnabled) "MCP: $port" else "MCP: disabled"
     }
 
     override fun getAlignment(): Float = Component.CENTER_ALIGNMENT
@@ -66,7 +64,8 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
 
         if (connected) {
             items.add(PopupItem("Status: Running (${role.replaceFirstChar { it.uppercase() }})", false))
-            items.add(PopupItem("Port: $port", false))
+            items.add(PopupItem("Enabled: ${if (serverEnabled) "Yes" else "No"}", false))
+            items.add(PopupItem("Endpoint: http://$host:$port/", false))
             if (solutions.isNotEmpty()) {
                 items.add(PopupItem("───", false))
                 items.add(PopupItem("Solutions:", false))
@@ -76,7 +75,7 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
             items.add(PopupItem("Restart Server", true))
         } else {
             items.add(PopupItem("Status: Offline", false))
-            items.add(PopupItem("Port: $port", false))
+            items.add(PopupItem("Endpoint: http://$host:$port/", false))
         }
 
         val popup = JBPopupFactory.getInstance().createListPopup(
@@ -100,8 +99,14 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
     // --- Polling ---
 
     private fun poll() {
+        val settings = McpSettingsStore.load()
+        host = settings.host
+        port = settings.port
+        serverEnabled = settings.serverEnabled
+
         try {
-            val response = httpPost(
+            val response = McpBackendClient.post(
+                port,
                 """{"jsonrpc":"2.0","id":1,"method":"internal/status","params":{}}"""
             )
             if (response != null) {
@@ -133,6 +138,16 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
                 role = roleMatch.groupValues[1]
             }
 
+            val enabledMatch = Regex("\"serverEnabled\"\\s*:\\s*(true|false)").find(json)
+            if (enabledMatch != null) {
+                serverEnabled = enabledMatch.groupValues[1].toBoolean()
+            }
+
+            val hostMatch = Regex("\"host\"\\s*:\\s*\"([^\"]+)\"").find(json)
+            if (hostMatch != null) {
+                host = hostMatch.groupValues[1]
+            }
+
             // Extract solution names from the "solutions" array
             val solutionsList = mutableListOf<SolutionInfo>()
             val namePattern = Regex("\"name\"\\s*:\\s*\"([^\"]+)\"")
@@ -154,7 +169,7 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
     private fun doRestart() {
         AppExecutorUtil.getAppExecutorService().submit {
             try {
-                httpPost("""{"jsonrpc":"2.0","id":1,"method":"internal/restart","params":{}}""")
+                McpBackendClient.post(port, """{"jsonrpc":"2.0","id":1,"method":"internal/restart","params":{}}""")
                 connected = false
                 ApplicationManager.getApplication().invokeLater {
                     statusBar?.updateWidget(ID)
@@ -165,42 +180,10 @@ class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
         }
     }
 
-    // --- HTTP ---
-
-    private fun httpPost(body: String): String? {
-        val url = URI("http://127.0.0.1:$port/").toURL()
-        val conn = url.openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.doOutput = true
-            conn.connectTimeout = 2000
-            conn.readTimeout = 2000
-
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-
-            if (conn.responseCode != 200) return null
-
-            return BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     // --- Lifecycle ---
 
     override fun dispose() {
         pollFuture?.cancel(false)
-    }
-
-    // --- Helpers ---
-
-    private fun resolvePort(): Int {
-        val envPort = System.getenv("RESHARPER_MCP_PORT")
-        if (!envPort.isNullOrBlank()) {
-            envPort.toIntOrNull()?.let { return it }
-        }
-        return DEFAULT_PORT
     }
 
     private data class SolutionInfo(val name: String)
