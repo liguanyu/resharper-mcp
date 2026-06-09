@@ -5,8 +5,8 @@ import com.intellij.openapi.wm.StatusBarWidget
 import com.intellij.openapi.wm.StatusBarWidgetFactory
 
 class McpStatusBarWidgetFactory : StatusBarWidgetFactory {
-    override fun getId(): String = "ReSharperMcp.StatusBar"
-    override fun getDisplayName(): String = "ReSharper MCP Server"
+    override fun getId(): String = "ReSharperMcp_fork.StatusBar"
+    override fun getDisplayName(): String = "ReSharper MCP Server Fork"
     override fun isAvailable(project: Project): Boolean = true
     override fun createWidget(project: Project): StatusBarWidget = McpStatusBarWidget()
     override fun isEnabledByDefault(): Boolean = true

@@ -16,7 +16,7 @@ import com.intellij.util.Consumer
 
 class McpStatusBarWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
     companion object {
-        const val ID = "ReSharperMcp.StatusBar"
+        const val ID = "ReSharperMcp_fork.StatusBar"
         private const val POLL_INTERVAL_SECONDS = 5L
     }
 

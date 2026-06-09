@@ -7,7 +7,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$PluginName = "ReSharperMcp"
+$PluginName = "ReSharperMcp_fork"
+$BackendAssemblyName = "ReSharperMcp"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $StagingDir = Join-Path $ScriptDir ".build-staging"
 $PluginDir = Join-Path $StagingDir $PluginName
@@ -94,7 +95,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $PluginDir "lib") | Out-Nul
 New-Item -ItemType Directory -Force -Path (Join-Path $PluginDir "dotnet") | Out-Null
 
 Copy-Item -LiteralPath (Join-Path $ScriptDir "rider-plugin\build\libs\$PluginName.jar") -Destination (Join-Path $PluginDir "lib")
-Copy-Item -LiteralPath (Join-Path $ScriptDir "src\ReSharperMcp\bin\$Configuration\net472\$PluginName.dll") -Destination (Join-Path $PluginDir "dotnet")
+Copy-Item -LiteralPath (Join-Path $ScriptDir "src\ReSharperMcp\bin\$Configuration\net472\$BackendAssemblyName.dll") -Destination (Join-Path $PluginDir "dotnet")
 
 $zipPath = Join-Path $ScriptDir "$PluginName.zip"
 if (Test-Path -LiteralPath $zipPath) {

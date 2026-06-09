@@ -1,6 +1,6 @@
 <idea-plugin require-restart="true">
-  <id>com.j-light.resharper-mcp</id>
-  <name>MCP Server for Code Intelligence</name>
+  <id>com.j-light.resharper-mcp_fork</id>
+  <name>MCP Server for Code Intelligence Fork</name>
   <version>0.9.0</version>
   <vendor email="j.light.developer@gmail.com" url="https://plugins.jetbrains.com/vendor/j-light">Joshua Light</vendor>
   <idea-version since-build="253" />
@@ -176,12 +176,12 @@
   ]]></change-notes>
   <extensions defaultExtensionNs="com.intellij">
     <applicationConfigurable
-        id="ReSharperMcp.Settings"
+        id="ReSharperMcp_fork.Settings"
         parentId="tools"
         displayName="MCP Server"
         instance="com.jlight.resharpermcp.McpSettingsConfigurable"/>
     <statusBarWidgetFactory
-        id="ReSharperMcp.StatusBar"
+        id="ReSharperMcp_fork.StatusBar"
         implementation="com.jlight.resharpermcp.McpStatusBarWidgetFactory"/>
   </extensions>
 </idea-plugin>

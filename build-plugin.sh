@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-PLUGIN_NAME="ReSharperMcp"
+PLUGIN_NAME="ReSharperMcp_fork"
+BACKEND_ASSEMBLY_NAME="ReSharperMcp"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 STAGING_DIR="$SCRIPT_DIR/.build-staging"
 
@@ -23,7 +24,7 @@ rm -rf "$STAGING_DIR"
 mkdir -p "$STAGING_DIR/$PLUGIN_NAME/lib"
 mkdir -p "$STAGING_DIR/$PLUGIN_NAME/dotnet"
 cp "$SCRIPT_DIR/rider-plugin/build/libs/$PLUGIN_NAME.jar" "$STAGING_DIR/$PLUGIN_NAME/lib/"
-cp "$SCRIPT_DIR/src/ReSharperMcp/bin/Release/net472/$PLUGIN_NAME.dll" "$STAGING_DIR/$PLUGIN_NAME/dotnet/"
+cp "$SCRIPT_DIR/src/ReSharperMcp/bin/Release/net472/$BACKEND_ASSEMBLY_NAME.dll" "$STAGING_DIR/$PLUGIN_NAME/dotnet/"
 
 cd "$STAGING_DIR"
 rm -f "$SCRIPT_DIR/$PLUGIN_NAME.zip"
