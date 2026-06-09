@@ -596,6 +596,20 @@ namespace ReSharperMcp
             return method != null && method.StartsWith("internal/", StringComparison.OrdinalIgnoreCase);
         }
 
+        private static int CountEnabledTools(List<ToolDefinition> tools, HashSet<string> disabledTools)
+        {
+            if (tools == null || tools.Count == 0)
+                return 0;
+
+            var count = 0;
+            foreach (var tool in tools)
+            {
+                if (tool?.Name != null && !disabledTools.Contains(tool.Name))
+                    count++;
+            }
+            return count;
+        }
+
         private JsonRpcResponse HandleToolCall(JsonRpcRequest request)
         {
             var toolName = request.Params?["name"]?.ToString();
@@ -794,6 +808,7 @@ namespace ReSharperMcp
             lock (_lock)
             {
                 var allEntries = new List<NameAndPath>();
+                var disabledTools = _settings.DisabledToolSet();
 
                 foreach (var s in _solutions.Values)
                     allEntries.Add(new NameAndPath { Name = s.Name, Path = s.Path });
@@ -808,7 +823,7 @@ namespace ReSharperMcp
                     {
                         ["name"] = s.Name,
                         ["path"] = s.Path,
-                        ["toolCount"] = s.Tools.Count
+                        ["toolCount"] = CountEnabledTools(s.Tools, disabledTools)
                     };
                     if (disambiguators.TryGetValue(s.Path, out var hint))
                         obj["uniquePathSegment"] = hint;
@@ -821,7 +836,7 @@ namespace ReSharperMcp
                     {
                         ["name"] = p.SolutionName,
                         ["path"] = p.SolutionPath,
-                        ["toolCount"] = p.Tools.Count
+                        ["toolCount"] = CountEnabledTools(p.Tools, disabledTools)
                     };
                     if (disambiguators.TryGetValue(p.SolutionPath, out var hint))
                         obj["uniquePathSegment"] = hint;
