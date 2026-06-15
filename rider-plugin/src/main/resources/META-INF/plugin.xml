@@ -1,7 +1,7 @@
 <idea-plugin require-restart="true">
   <id>com.j-light.resharper-mcp_fork</id>
   <name>MCP Server for Code Intelligence Fork</name>
-  <version>0.9.0</version>
+  <version>0.9.0.1</version>
   <vendor email="j.light.developer@gmail.com" url="https://plugins.jetbrains.com/vendor/j-light">Joshua Light</vendor>
   <idea-version since-build="253" />
   <depends>com.intellij.modules.rider</depends>
@@ -76,6 +76,11 @@
     <p>Set the <code>RESHARPER_MCP_PORT</code> environment variable before launching Rider to use a different port.</p>
   ]]></getting-started>
   <change-notes><![CDATA[
+    <p><b>0.9.0.1</b></p>
+    <ul>
+      <li>Add <code>refresh_files</code> to refresh Rider VFS from disk after external edits before PSI-backed tools run</li>
+      <li>Keep refresh acknowledgement waiting outside PSI locks, then commit documents under a short ReSharper read lock</li>
+    </ul>
     <p><b>0.9.0</b></p>
     <ul>
       <li>Nine new agentic tools for navigation, diagnostics, and refactoring</li>
