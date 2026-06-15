@@ -70,8 +70,8 @@ class McpRefreshService(private val project: Project) : Disposable {
 
             parseRequests(response)
                 .filter { it.requestId.isNotBlank() }
-                .filter { handledRequests.add(it.requestId) }
                 .filter { isForProject(it) }
+                .filter { handledRequests.add(it.requestId) }
                 .forEach { request ->
                     val result = refresh(request)
                     ack(port, request.requestId, result)

@@ -84,8 +84,52 @@ namespace ReSharperMcp
                 InputSchema = tool.InputSchema
             });
             handlers[tool.Name] = args => tool is IMcpOutOfPsiTool
-                ? tool.Execute(args)
+                ? ExecuteOutOfPsiTool(tool, args, shellLocks, solution)
                 : ExecuteOnPsiThread(tool, args, shellLocks, solution);
+        }
+
+        private object ExecuteOutOfPsiTool(IMcpTool tool, JObject args, IShellLocks shellLocks, ISolution solution)
+        {
+            var result = tool.Execute(args);
+
+            if (result is IMcpCommitDocumentsResult commitResult && commitResult.CommitDocuments)
+                CommitDocumentsOnPsiThread(tool, shellLocks, solution);
+
+            return result is IMcpTextResult textResult ? textResult.Text : result;
+        }
+
+        private static void CommitDocumentsOnPsiThread(IMcpTool tool, IShellLocks shellLocks, ISolution solution)
+        {
+            Exception caught = null;
+            var done = new ManualResetEventSlim(false);
+
+            shellLocks.ExecuteOrQueueReadLock(
+                $"ReSharperMcp.{tool.Name}.CommitDocuments",
+                () =>
+                {
+                    try
+                    {
+                        solution.GetPsiServices().Files.CommitAllDocuments();
+                    }
+                    catch (Exception ex)
+                    {
+                        caught = ex;
+                    }
+                    finally
+                    {
+                        done.Set();
+                    }
+                });
+
+            if (!done.Wait(TimeSpan.FromSeconds(ToolTimeoutSeconds)))
+            {
+                throw new TimeoutException(
+                    $"Timed out after {ToolTimeoutSeconds}s waiting for R# to commit documents after '{tool.Name}'. " +
+                    "The IDE may be busy indexing or performing another operation.");
+            }
+
+            if (caught != null)
+                throw caught;
         }
 
         private object ExecuteOnPsiThread(IMcpTool tool, JObject args, IShellLocks shellLocks, ISolution solution)

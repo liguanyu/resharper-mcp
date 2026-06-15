@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using JetBrains.ProjectModel;
-using JetBrains.ReSharper.Psi;
 using Newtonsoft.Json.Linq;
 
 namespace ReSharperMcp.Tools
@@ -13,7 +12,6 @@ namespace ReSharperMcp.Tools
         private const int DefaultWaitMs = 3000;
         private const int MaxWaitMs = 30000;
 
-        private readonly ISolution _solution;
         private readonly string _solutionName;
         private readonly string _solutionPath;
         private readonly McpRefreshCoordinator _coordinator;
@@ -21,7 +19,6 @@ namespace ReSharperMcp.Tools
         public RefreshFilesTool(ISolution solution, string solutionName,
             McpRefreshCoordinator coordinator)
         {
-            _solution = solution;
             _solutionName = string.IsNullOrWhiteSpace(solutionName) ? "Unknown" : solutionName;
             _solutionPath = solution.SolutionFilePath?.FullPath ?? "";
             _coordinator = coordinator;
@@ -58,26 +55,12 @@ namespace ReSharperMcp.Tools
         {
             var waitMs = ClampWaitMs(arguments["waitMs"]?.Value<int?>() ?? DefaultWaitMs);
             var filePaths = ParseFilePaths(arguments);
-            if (filePaths.Count == 0 && !string.IsNullOrWhiteSpace(_solutionPath))
-                filePaths.Add(_solutionPath);
 
             var timeout = TimeSpan.FromMilliseconds(waitMs);
             var request = _coordinator.CreateRequest(_solutionName, _solutionPath, filePaths, timeout);
             var ack = _coordinator.WaitForAck(request, timeout);
 
-            if (ack != null && ack.Ok)
-            {
-                try
-                {
-                    _solution.GetPsiServices().Files.CommitAllDocuments();
-                }
-                catch
-                {
-                    // Later PSI-backed tools also commit documents; keep refresh_files best-effort.
-                }
-            }
-
-            return FormatResult(request, ack, waitMs);
+            return new RefreshFilesResult(FormatResult(request, ack, waitMs), ack != null && ack.Ok);
         }
 
         private static int ClampWaitMs(int waitMs)
@@ -136,6 +119,18 @@ namespace ReSharperMcp.Tools
 
             sb.AppendLine("Next step: run get_diagnostics or find_usages. Rider daemon/indexing may still settle asynchronously.");
             return sb.ToString().TrimEnd();
+        }
+
+        private class RefreshFilesResult : IMcpTextResult, IMcpCommitDocumentsResult
+        {
+            public RefreshFilesResult(string text, bool commitDocuments)
+            {
+                Text = text;
+                CommitDocuments = commitDocuments;
+            }
+
+            public string Text { get; }
+            public bool CommitDocuments { get; }
         }
     }
 }
