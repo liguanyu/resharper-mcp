@@ -67,6 +67,7 @@ namespace ReSharperMcp
             RegisterTool(new RenameSymbolTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new GenerateMembersTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new CompleteAtTool(solution), shellLocks, solution, tools, handlers);
+            RegisterTool(new RefreshFilesTool(solution, solutionName, shellComponent.RefreshCoordinator), shellLocks, solution, tools, handlers);
 
             _shellComponent.RegisterSolution(solutionName, _solutionPath, tools, handlers);
 
@@ -82,7 +83,9 @@ namespace ReSharperMcp
                 Description = tool.Description,
                 InputSchema = tool.InputSchema
             });
-            handlers[tool.Name] = args => ExecuteOnPsiThread(tool, args, shellLocks, solution);
+            handlers[tool.Name] = args => tool is IMcpOutOfPsiTool
+                ? tool.Execute(args)
+                : ExecuteOnPsiThread(tool, args, shellLocks, solution);
         }
 
         private object ExecuteOnPsiThread(IMcpTool tool, JObject args, IShellLocks shellLocks, ISolution solution)

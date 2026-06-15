@@ -17,4 +17,12 @@ namespace ReSharperMcp.Tools
     public interface IMcpSelfTransactingWriteTool : IMcpWriteTool
     {
     }
+
+    /// <summary>
+    /// Marker interface for tools that coordinate with Rider frontend before touching PSI.
+    /// The component executes these outside the normal PSI read/write lock wrapper.
+    /// </summary>
+    public interface IMcpOutOfPsiTool : IMcpTool
+    {
+    }
 }

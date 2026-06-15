@@ -20,6 +20,7 @@ namespace ReSharperMcp
         private const int MaxPortAttempts = 10;
         private readonly object _lock = new object();
         private readonly ILogger _logger;
+        private readonly McpRefreshCoordinator _refreshCoordinator = new McpRefreshCoordinator();
         private McpHttpServer _server;
         private McpSettings _settings;
         private int _primaryPort;
@@ -27,6 +28,7 @@ namespace ReSharperMcp
         private bool _isPrimary;
 
         public int Port => _server?.Port ?? 0;
+        internal McpRefreshCoordinator RefreshCoordinator => _refreshCoordinator;
 
         public McpShellComponent(Lifetime lifetime, ILogger logger)
         {
@@ -130,7 +132,7 @@ namespace ReSharperMcp
 
         private McpHttpServer CreateServer(string host, int port, McpSettings settings)
         {
-            return new McpHttpServer(host, port, settings, _logger, ApplySettings);
+            return new McpHttpServer(host, port, settings, _logger, ApplySettings, _refreshCoordinator);
         }
 
         private JObject ApplySettings(McpSettings next)

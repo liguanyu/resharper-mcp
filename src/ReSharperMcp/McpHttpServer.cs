@@ -21,6 +21,7 @@ namespace ReSharperMcp
         private readonly Dictionary<string, PeerRegistration> _peers = new Dictionary<string, PeerRegistration>();
         private readonly string _sessionId;
         private readonly Func<McpSettings, JObject> _applySettings;
+        private readonly McpRefreshCoordinator _refreshCoordinator;
         private Thread _listenerThread;
         private volatile bool _running;
         private McpSettings _settings;
@@ -29,14 +30,15 @@ namespace ReSharperMcp
         public string Host { get; }
         public bool IsPrimary { get; set; }
 
-        public McpHttpServer(string host, int port, McpSettings settings, ILogger logger,
-            Func<McpSettings, JObject> applySettings)
+        internal McpHttpServer(string host, int port, McpSettings settings, ILogger logger,
+            Func<McpSettings, JObject> applySettings, McpRefreshCoordinator refreshCoordinator)
         {
             Host = string.IsNullOrWhiteSpace(host) ? McpSettings.DefaultHost : host.Trim();
             Port = port;
             _settings = (settings ?? new McpSettings()).Clone();
             _logger = logger;
             _applySettings = applySettings;
+            _refreshCoordinator = refreshCoordinator;
             _sessionId = Guid.NewGuid().ToString("N");
             _listener = new HttpListener();
             _listener.Prefixes.Add(BuildPrefix(Host, Port));
@@ -444,6 +446,12 @@ namespace ReSharperMcp
 
                 case "internal/restart":
                     return HandleInternalRestart(request);
+
+                case "internal/refresh/pending":
+                    return HandleInternalRefreshPending(request);
+
+                case "internal/refresh/ack":
+                    return HandleInternalRefreshAck(request);
 
                 default:
                     return new JsonRpcResponse
@@ -1024,6 +1032,50 @@ namespace ReSharperMcp
                 Id = request.Id,
                 Result = new JObject { ["ok"] = true }
             };
+        }
+
+        private JsonRpcResponse HandleInternalRefreshPending(JsonRpcRequest request)
+        {
+            return new JsonRpcResponse
+            {
+                Id = request.Id,
+                Result = _refreshCoordinator?.ToPendingJson() ?? new JObject { ["requests"] = new JArray() }
+            };
+        }
+
+        private JsonRpcResponse HandleInternalRefreshAck(JsonRpcRequest request)
+        {
+            var requestId = request.Params?["requestId"]?.ToString();
+            var ok = request.Params?["ok"]?.Value<bool>() ?? false;
+            var message = request.Params?["message"]?.ToString();
+            var refreshedPaths = ReadStringArray(request.Params?["refreshedPaths"] as JArray);
+            var skippedPaths = ReadStringArray(request.Params?["skippedPaths"] as JArray);
+
+            var ack = _refreshCoordinator?.Ack(requestId, ok, message, refreshedPaths, skippedPaths);
+            return new JsonRpcResponse
+            {
+                Id = request.Id,
+                Result = new JObject
+                {
+                    ["ok"] = ack?.FoundRequest == true
+                }
+            };
+        }
+
+        private static List<string> ReadStringArray(JArray array)
+        {
+            var result = new List<string>();
+            if (array == null)
+                return result;
+
+            foreach (var item in array)
+            {
+                var value = item?.ToString();
+                if (!string.IsNullOrWhiteSpace(value))
+                    result.Add(value.Trim());
+            }
+
+            return result;
         }
 
         #endregion

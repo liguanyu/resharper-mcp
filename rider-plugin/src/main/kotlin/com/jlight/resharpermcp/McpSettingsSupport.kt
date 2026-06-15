@@ -119,6 +119,7 @@ object McpToolCatalog {
         McpToolInfo("go_to_definition", "Navigate to a symbol's declaration"),
         McpToolInfo("list_quick_fixes", "List ReSharper quick-fixes available at a position"),
         McpToolInfo("list_symbols_in_file", "List all declarations in a file"),
+        McpToolInfo("refresh_files", "Refresh Rider VFS from disk before PSI-backed tools"),
         McpToolInfo("rename_symbol", "Semantic solution-wide rename of a symbol"),
         McpToolInfo("search_symbol", "Search symbols by name across the solution")
     )
@@ -164,15 +165,20 @@ object McpBackendClient {
         }
     }
 
-    fun post(port: Int, body: String): String? {
+    fun post(
+        port: Int,
+        body: String,
+        connectTimeoutMs: Int = 2000,
+        readTimeoutMs: Int = 5000
+    ): String? {
         val url = URI("http://127.0.0.1:$port/").toURL()
         val conn = url.openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
             conn.doOutput = true
-            conn.connectTimeout = 2000
-            conn.readTimeout = 5000
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode != 200) return null
             return BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
