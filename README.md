@@ -12,7 +12,7 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 - **Host and port settings** — configure the listener address, for example `127.0.0.1:23741` or `0.0.0.0:23333`. Defaults stay compatible with upstream: `127.0.0.1:23741`.
 - **Server enable/disable** — disable MCP tool access without losing the local control endpoint, so it can be enabled again from Rider settings.
 - **Per-tool switches** — each MCP tool can be enabled or disabled. Disabled tools are hidden from `tools/list`; direct calls return a disabled-tool error.
-- **External edit refresh** — `refresh_files` asks the Rider frontend to refresh IntelliJ VFS from disk before PSI-backed tools run.
+- **External edit refresh** — `refresh_files` asks the Rider frontend to refresh existing solution files from disk before PSI-backed tools run.
 - **Windows build script** — `build-plugin.ps1` builds the backend, Rider frontend, and fork ZIP with JDK 21.
 
 ## Tools
@@ -38,7 +38,7 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 | `get_diagnostics` | Run daemon inspections on a file; reports severity, inspection id, message, location, and quick-fix availability |
 | `list_quick_fixes` | List the ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position |
-| `refresh_files` | Refresh Rider VFS from disk after external edits, before semantic tools |
+| `refresh_files` | Refresh existing solution files from disk after external edits, before semantic tools |
 
 Write tools (modify source — require a write lock):
 
@@ -69,13 +69,13 @@ Results are concatenated with `=== [N/total] label ===` separators. Shared optio
 
 ### Refresh after external edits
 
-When an AI assistant modifies files outside Rider, call `refresh_files` before semantic tools:
+When an AI assistant modifies existing solution files outside Rider, call `refresh_files` before semantic tools:
 
 ```text
 edit file -> refresh_files -> get_diagnostics / find_usages
 ```
 
-`refresh_files` accepts optional `filePaths` and `waitMs` parameters. With no `filePaths`, it refreshes the current solution directory. The backend waits up to `waitMs` for Rider frontend acknowledgement; timeout is reported as a non-fatal status because daemon analysis and indexing can still settle asynchronously.
+`refresh_files` accepts optional `filePaths` and `waitMs` parameters. With no `filePaths`, it refreshes the current solution directory. It does not add newly-created files to Rider/ReSharper's project model; for new Unity/C# files, run the appropriate Unity/Rider project sync first. The backend waits up to `waitMs` for Rider frontend acknowledgement; timeout is reported as a non-fatal status because daemon analysis and indexing can still settle asynchronously.
 
 ## Installation
 

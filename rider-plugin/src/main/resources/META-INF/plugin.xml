@@ -33,7 +33,7 @@
       <li><b>rename_symbol</b> — Semantic rename of a symbol and all references across the solution (write)</li>
       <li><b>generate_members</b> — Generate members on a type, e.g. constructors and overrides (write)</li>
       <li><b>complete_at</b> — Get code completion suggestions at a position</li>
-      <li><b>refresh_files</b> — Ask Rider frontend to refresh VFS from disk before PSI-backed tools</li>
+      <li><b>refresh_files</b> — Ask Rider frontend to refresh existing solution files from disk before PSI-backed tools. Newly-created Unity/C# files still require project sync before semantic tools can see them.</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
@@ -64,8 +64,8 @@
     <h3>3. Use the tools</h3>
     <p>Your AI assistant can now call tools like <code>find_usages</code>, <code>get_symbol_info</code>,
     <code>search_symbol</code>, and more — powered by ReSharper's code analysis engine.</p>
-    <p>After editing files outside Rider, call <code>refresh_files</code> before semantic tools such as
-    <code>get_diagnostics</code> or <code>find_usages</code>.</p>
+    <p>After editing existing solution files outside Rider, call <code>refresh_files</code> before semantic tools such as
+    <code>get_diagnostics</code> or <code>find_usages</code>. Newly-created Unity/C# files still require Unity/Rider project sync before semantic tools can see them.</p>
 
     <h3>Multiple solutions</h3>
     <p>When multiple Rider instances are open, all solutions are accessible through the same
@@ -78,7 +78,7 @@
   <change-notes><![CDATA[
     <p><b>0.9.0.1</b></p>
     <ul>
-      <li>Add <code>refresh_files</code> to refresh Rider VFS from disk after external edits before PSI-backed tools run</li>
+      <li>Add <code>refresh_files</code> to refresh existing solution files from disk after external edits before PSI-backed tools run</li>
       <li>Keep refresh acknowledgement waiting outside PSI locks, then commit documents under a short ReSharper read lock</li>
     </ul>
     <p><b>0.9.0</b></p>

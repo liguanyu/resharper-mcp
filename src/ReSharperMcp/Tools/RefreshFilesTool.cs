@@ -28,7 +28,9 @@ namespace ReSharperMcp.Tools
 
         public string Description =>
             "Ask Rider frontend to refresh IntelliJ VFS from disk before running PSI-backed tools. " +
-            "Use after an AI assistant edits files outside Rider, then call get_diagnostics or find_usages. " +
+            "Use after an AI assistant edits files that are already part of the Rider/ReSharper solution, " +
+            "then call get_diagnostics or find_usages. This does not add newly-created files to the project model; " +
+            "for new Unity/C# files, run the appropriate Unity/Rider project sync first. " +
             "If filePaths is omitted, refreshes the current solution directory.";
 
         public object InputSchema => new
@@ -39,7 +41,7 @@ namespace ReSharperMcp.Tools
                 filePaths = new
                 {
                     type = "array",
-                    description = "Optional absolute file or directory paths to refresh. Omit to refresh the solution directory.",
+                    description = "Optional absolute file or directory paths to refresh. Intended for files already in the solution/project model. Omit to refresh the solution directory.",
                     items = new { type = "string" }
                 },
                 waitMs = new

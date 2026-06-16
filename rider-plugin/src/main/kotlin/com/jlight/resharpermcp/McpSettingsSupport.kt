@@ -119,7 +119,7 @@ object McpToolCatalog {
         McpToolInfo("go_to_definition", "Navigate to a symbol's declaration"),
         McpToolInfo("list_quick_fixes", "List ReSharper quick-fixes available at a position"),
         McpToolInfo("list_symbols_in_file", "List all declarations in a file"),
-        McpToolInfo("refresh_files", "Refresh Rider VFS from disk before PSI-backed tools"),
+        McpToolInfo("refresh_files", "Refresh existing solution files from disk before PSI-backed tools"),
         McpToolInfo("rename_symbol", "Semantic solution-wide rename of a symbol"),
         McpToolInfo("search_symbol", "Search symbols by name across the solution")
     )
